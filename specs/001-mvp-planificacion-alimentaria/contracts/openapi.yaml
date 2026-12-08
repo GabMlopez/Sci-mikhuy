@@ -1,0 +1,196 @@
+openapi: 3.1.0
+info:
+  title: Scy Mikhuy MVP API
+  version: 0.1.0
+  description: |
+    Contrato inicial de API para el MVP local. El objetivo calórico es informativo;
+    el análisis de imagen es una respuesta simulada y no un análisis real.
+servers:
+  - url: http://localhost:8000
+paths:
+  /health:
+    get:
+      summary: Verificar disponibilidad de la API
+      responses:
+        '200':
+          description: API disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, const: ok}
+  /api/questionnaire:
+    post:
+      summary: Crear sesión anónima y guardar cuestionario con consentimiento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionnaireInput'
+      responses:
+        '201':
+          description: Cuestionario persistido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionnaireCreated'
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /api/menus:
+    get:
+      summary: Buscar platos por categoría y término de ingrediente
+      parameters:
+        - in: query
+          name: filter
+          required: true
+          schema: {type: string, enum: [preferred, caloric, healthy]}
+        - in: query
+          name: ingredient
+          required: false
+          schema: {type: string, maxLength: 80}
+        - in: query
+          name: session_id
+          required: false
+          schema: {type: string, format: uuid}
+        - in: query
+          name: limit
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+      responses:
+        '200':
+          description: Lista de platos; puede ser vacía
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Dish'}
+                  total: {type: integer, minimum: 0}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /api/calendar:
+    get:
+      summary: Obtener andamiaje vacío de calendario por sesión
+      parameters:
+        - in: query
+          name: session_id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Calendario sin asignaciones para MVP
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session_id, meals]
+                properties:
+                  session_id: {type: string, format: uuid}
+                  meals: {type: array, maxItems: 0, items: {type: object}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /api/analyze-image:
+    post:
+      summary: Validar imagen y devolver resultado demostrativo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Resultado mock, sin inferencia ni persistencia
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnalysisResult'}
+        '413': {$ref: '#/components/responses/PayloadTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+components:
+  schemas:
+    QuestionnaireInput:
+      type: object
+      additionalProperties: false
+      required:
+        - eating_habits
+        - preferred_foods
+        - child_name
+        - child_age
+        - child_weight_kg
+        - child_height_cm
+        - sex_for_equation
+        - activity_level
+        - consent_accepted
+      properties:
+        eating_habits: {type: object, additionalProperties: true}
+        preferred_foods: {type: array, items: {type: string, minLength: 1, maxLength: 80}, maxItems: 30}
+        child_name: {type: string, minLength: 1, maxLength: 100}
+        child_age: {type: integer, minimum: 1, maximum: 18}
+        child_weight_kg: {type: number, minimum: 5, maximum: 200}
+        child_height_cm: {type: number, minimum: 40, maximum: 230}
+        sex_for_equation: {type: string, enum: [female, male], description: Dato solicitado exclusivamente para seleccionar coeficiente de la ecuación Mifflin-St Jeor.}
+        activity_level: {type: string, enum: [sedentary, light, moderate, high, very_high]}
+        consent_accepted: {type: boolean, const: true}
+    QuestionnaireCreated:
+      type: object
+      required: [session_id, kcal_target, kcal_target_is_estimate, created_at]
+      properties:
+        session_id: {type: string, format: uuid}
+        kcal_target: {type: integer, minimum: 1}
+        kcal_target_is_estimate: {type: boolean, const: true}
+        created_at: {type: string, format: date-time}
+    Dish:
+      type: object
+      required: [id, name, portion, portion_label, kcal, ingredients]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        portion: {type: number, exclusiveMinimum: 0}
+        portion_label: {type: string}
+        kcal: {type: number, minimum: 0}
+        ingredients:
+          type: array
+          items:
+            type: object
+            required: [name, portion]
+            properties:
+              name: {type: string}
+              portion: {type: string}
+    AnalysisResult:
+      type: object
+      required: [simulated, suggested_dish, message]
+      properties:
+        simulated: {type: boolean, const: true}
+        suggested_dish: {type: string}
+        message: {type: string}
+  responses:
+    ValidationError:
+      description: Datos incompletos, inválidos o consentimiento no aceptado
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              detail: {type: string}
+    NotFound:
+      description: Sesión no encontrada
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              detail: {type: string}
+    PayloadTooLarge:
+      description: La imagen excede el límite configurado
+    UnsupportedMediaType:
+      description: El archivo no es una imagen admitida
