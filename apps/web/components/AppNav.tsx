@@ -12,5 +12,5 @@ const links = [
 
 export function AppNav() {
   const pathname = usePathname();
-  return <header className="topbar"><Link className="brand" href="/onboarding">scy<span>·</span>mikhuy</Link><nav className="nav" aria-label="Navegación principal">{links.map(([label, href]) => <Link className={pathname === href ? "active" : ""} href={href} key={href}>{label}</Link>)}</nav></header>;
+  return <header className="topbar"><Link className="brand" href="/onboarding" aria-label="Ir al inicio">scy<span>·</span>mikhuy</Link><nav className="nav" aria-label="Navegación principal">{links.map(([label, href]) => <Link className={pathname === href ? "active" : ""} href={href} key={href} aria-current={pathname === href ? "page" : undefined}>{label}</Link>)}</nav></header>;
 }
